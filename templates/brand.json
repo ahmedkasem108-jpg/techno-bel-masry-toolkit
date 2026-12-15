@@ -1,0 +1,95 @@
+{
+  "brand": {
+    "name": "تكنو بالمصري",
+    "handle": "technobelmasry",
+    "language": "arz",
+    "tone": "مصري بسيط، مباشر، من غير فصحى متكلفة"
+  },
+  "palette": {
+    "navy": "#0B1B3A",
+    "navy_deep": "#071228",
+    "neon_cyan": "#22D3EE",
+    "neon_violet": "#8B5CF6",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#CBD5E1",
+    "accent_warm": "#F59E0B"
+  },
+  "fonts": {
+    "headline": "NotoKufiArabic-Black",
+    "body": "Cairo-Bold",
+    "caption": "Cairo-Bold",
+    "fallback": "Cairo",
+    "note": "Cairo و Noto Kufi Arabic من Google Fonts (رخصة OFL). لو مش متسطبة على الجهاز، نزّلها من fonts.google.com."
+  },
+  "formats": {
+    "vertical": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30
+    },
+    "horizontal": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30
+    }
+  },
+  "safe_area": {
+    "vertical": {
+      "top": 220,
+      "bottom": 420,
+      "left": 72,
+      "right": 72,
+      "note": "الجزء العلوي والسفلي بيتغطى بواجهة تيك توك والريلز. أي نص أو واترمارك لازم يفضل جوه المستطيل ده."
+    },
+    "horizontal": {
+      "top": 90,
+      "bottom": 120,
+      "left": 96,
+      "right": 96,
+      "note": "شريط التقدم والكابشن في يوتيوب بيقعدوا تحت، فسيب مساحة سفلية."
+    }
+  },
+  "watermark": {
+    "text": "تكنو بالمصري",
+    "opacity": 0.55,
+    "color": "#22D3EE",
+    "animation": "fade_drift",
+    "placement": "auto_empty_space",
+    "note": "طبقة شفافة في نص الكادر، فوق بلوك النص مش فوقه. الشفافية 55% عشان تبان من غير ما تسرق العين."
+  },
+  "rules": {
+    "hook_in_first_frame": true,
+    "question_at_end": true,
+    "cta_every_video": true,
+    "caption_max_chars": 42,
+    "caption_max_words": 6,
+    "words_per_second": 2.6,
+    "min_scene_seconds": 2.5,
+    "caption_delay_after_word_s": 0.5,
+    "max_scenes": 8
+  },
+  "cta": {
+    "narration": "لو الفيديو عجبك، اعمل لايك، واحفظه عندك، وشيره لصاحبك، وتابع الصفحة والقناة.",
+    "on_screen": "لايك • حفظ • شير • متابعة"
+  },
+  "closing_question": {
+    "narration": "قولي في الكومنتات: إنت هتجرب الحاجة دي ولا لأ؟",
+    "on_screen": "إنت رأيك إيه؟"
+  },
+  "image_style": {
+    "suffix": "realistic 3D render, dark navy background #0B1B3A, neon purple #8B5CF6 and cyan #22D3EE rim lighting, soft volumetric glow, clean composition with empty space for Arabic text, no text, no letters, no watermark, no logos",
+    "note": "الكارت بيتبني من الصورة + النص فوقيها. مفيش أي كلام متحرق جوه الصورة."
+  },
+  "hooks": [
+    "خد بالك، الفيديو ده هيوفر عليك وقت كتير",
+    "في أقل من دقيقة هتعرف حاجة هتفرق معاك",
+    "لو لسه بتعملها بالطريقة القديمة، خد بالك",
+    "حاجة صغيرة بتفرق كتير، اسمع للآخر"
+  ],
+  "question_variants": [
+    "قولي في الكومنتات: إنت هتجرب الحاجة دي ولا لأ؟",
+    "إنت بتعملها إزاي دلوقتي؟ اكتبلي في الكومنتات.",
+    "لو جربتها قبل كده، قولي النتيجة إيه في كومنت؟"
+  ],
+  "hook_note": "الهوك جملة تشد لوحدها من غير ما تحتاج قواعد؛ موضوع الفيديو بيظهر مكتوب على الكارت في أول فريم."
+}

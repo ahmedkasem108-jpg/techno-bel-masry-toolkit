@@ -1,0 +1,21 @@
+{
+  "note": "مانيفست صور الكروت المعتمدة (شيت ٩ ديسمبر). كل صورة بوسوم إنجليزي/عربي بتتطابق مع image_prompt المشهد.",
+  "images": {
+    "s01.jpg": ["slab", "glass", "start", "clean", "لوح", "زجاج"],
+    "s02.jpg": ["dome", "dome", "cover", "container", "قبة"],
+    "s03.jpg": ["ring", "loop", "cycle", "circle", "حلقة", "دورة"],
+    "s04.jpg": ["beam", "prism", "light", "hook", "dramatic", "شعاع", "ضوء"],
+    "s05.jpg": ["container", "liquid", "data", "inside", "حاوية", "بيانات"],
+    "s06.jpg": ["surface", "water", "calm", "شرح"],
+    "s07.jpg": ["portal", "door", "exit", "closing", "باب", "بوابة"],
+    "s08.jpg": ["cube", "block", "rocks", "solid", "مكعب", "صخر"],
+    "s09.jpg": ["cube", "dark", "stone", "block", "مكعب", "حجر"],
+    "s10.jpg": ["capsule", "pill", "tool", "كapsule", "كبسولة"],
+    "s11.jpg": ["arc", "crescent", "flow", "قوس"],
+    "s12.jpg": ["glass", "stack", "layers", "طبقات"],
+    "s13.jpg": ["arc", "ring", "question", "open", "سؤال", "قوس"],
+    "s14.jpg": ["steps", "stairs", "progress", "خطوات", "درج"],
+    "s15.jpg": ["steps", "stairs", "level", "خطوات"],
+    "s16.jpg": ["capsule", "close", "detail", "تفاصيل"]
+  }
+}

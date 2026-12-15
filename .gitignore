@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+/out/
+node_modules/
+renderer/out/
+examples/out/audio/*.wav
+examples/out/audio/narration/
+/renderer/public/audio/*
+
+/renderer/public/images/*
+!/renderer/public/images/.gitkeep
+!/renderer/public/audio/.gitkeep
+
+/examples/out/
