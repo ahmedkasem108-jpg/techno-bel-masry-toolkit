@@ -267,6 +267,11 @@ def explain(step: str, code: int, lines: list[str]) -> str:
 
 
 RENDER_VERSION = "4.0.550"
+OLD_TOOL_NO_WATERMARK = (
+    "النسخة اللي عندك من الأداة مش بتعرف تغيّر الاسم اللي على الفيديو.\n"
+    "حدّث حزمة الأداة الكبيرة الأول (نفس لينك درايف)، وبعدها شغّل install-techno-maker.bat تاني.\n"
+    "مفيش رندر حصل."
+)
 RENDER_PACKAGES = ("remotion", "@remotion/cli", "@remotion/fonts")
 
 
@@ -291,6 +296,15 @@ def require_verified_renderer(tool: Path) -> None:
                 raise RuntimeError(error)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RuntimeError(error) from exc
+
+
+def tool_supports_watermark(tool: Path) -> bool:
+    """هل نسخة الأداة دي بتقبل تغيير الاسم اللي على الفيديو؟"""
+    try:
+        src = (tool / "commands" / "idea_to_video.py").read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    return '"--watermark"' in src or "'--watermark'" in src
 
 
 def run_pipeline(tool: Path, idea_text: str, emit, cancel: threading.Event,
@@ -319,7 +333,13 @@ def run_pipeline(tool: Path, idea_text: str, emit, cancel: threading.Event,
     idea_cmd = [str(python), "commands/idea_to_video.py", str(idea_file),
                 "--writer", "template", "--out", "out/real"]
     if watermark is not None:
-        idea_cmd += ["--watermark", watermark]
+        if tool_supports_watermark(tool):
+            idea_cmd += ["--watermark", watermark]
+        elif watermark.strip() == "":
+            raise RuntimeError(OLD_TOOL_NO_WATERMARK)
+        elif watermark.strip() != DEFAULT_WATERMARK:
+            raise RuntimeError(OLD_TOOL_NO_WATERMARK)
+        # الاسم الافتراضي: النسخة القديمة بتكتبه لوحدها، فمفيش داعي للبارامتر
     code, lines = run_step(idea_cmd,
                            tool, env, lambda l: emit("log", l), cancel, "idea", timeout=180)
     if cancel.is_set():
