@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "تكنو ميكر"
+DEFAULT_WATERMARK = "تكنو بالمصري"
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "config.json"
 ICON_NAME = "techno-maker.ico"
@@ -39,6 +40,29 @@ SKIP_DIRS = {"node_modules", ".venv", ".git", "out", "build", "__pycache__"}
 
 def strip_ansi(text: str) -> str:
     return ANSI.sub("", text or "")
+
+
+def load_config() -> dict:
+    """إعدادات الأداة: مكان مجلد الأداة والاسم اللي بيتكتب على الفيديو."""
+    if CONFIG_PATH.is_file():
+        try:
+            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(cfg, dict):
+                return cfg
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def save_config(**patch) -> None:
+    """بيحدّث المفاتيح المطلوبة وبيسيب الباقي زي ما هو."""
+    cfg = load_config()
+    cfg.update({k: v for k, v in patch.items() if v is not None})
+    try:
+        CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
+                               encoding="utf-8")
+    except OSError:
+        pass
 
 
 def is_tool_dir(path: Path) -> bool:
@@ -63,8 +87,7 @@ def find_tool_dir(explicit: str | None = None) -> Path | None:
             return p
     if CONFIG_PATH.is_file():
         try:
-            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            p = Path(cfg.get("tool_dir", ""))
+            p = Path(load_config().get("tool_dir", ""))
             if is_tool_dir(p):
                 return p
         except (OSError, ValueError):
@@ -270,8 +293,13 @@ def require_verified_renderer(tool: Path) -> None:
         raise RuntimeError(error) from exc
 
 
-def run_pipeline(tool: Path, idea_text: str, emit, cancel: threading.Event) -> Path:
-    """يشغل الخطوات كلها. emit(kind, text): status | log | ok."""
+def run_pipeline(tool: Path, idea_text: str, emit, cancel: threading.Event,
+                 watermark: str | None = None) -> Path:
+    """يشغل الخطوات كلها. emit(kind, text): status | log | ok.
+
+    watermark: النص اللي بيتكتب على الفيديو. None يعني الافتراضي من brand.json،
+    والنص الفاضي يعني من غير أي علامة.
+    """
     require_verified_renderer(tool)
     python = tool_python(tool)
     npm = find_npm()
@@ -288,8 +316,11 @@ def run_pipeline(tool: Path, idea_text: str, emit, cancel: threading.Event) -> P
             pass
 
     emit("status", "١/٣ بحوّل النص لمشاهد وكروت…")
-    code, lines = run_step([str(python), "commands/idea_to_video.py", str(idea_file),
-                            "--writer", "template", "--out", "out/real"],
+    idea_cmd = [str(python), "commands/idea_to_video.py", str(idea_file),
+                "--writer", "template", "--out", "out/real"]
+    if watermark is not None:
+        idea_cmd += ["--watermark", watermark]
+    code, lines = run_step(idea_cmd,
                            tool, env, lambda l: emit("log", l), cancel, "idea", timeout=180)
     if cancel.is_set():
         raise Cancelled()
@@ -400,7 +431,7 @@ def do_install(tool: Path) -> int:
         if icon_src.is_file() and icon_src.resolve() != icon_dest.resolve():
             shutil.copy2(icon_src, icon_dest)
         (dest / "config.json").write_text(
-            json.dumps({"tool_dir": str(tool)}, ensure_ascii=False, indent=2) + "\n",
+            json.dumps({**load_config(), "tool_dir": str(tool)}, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8")
     except OSError as exc:
         msg = f"مش قدرت أنسخ الملفات جوه مجلد الأداة:\n{exc}"
@@ -445,8 +476,8 @@ def main_gui(tool: Path | None) -> int:
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.geometry("640x680")
-    root.minsize(560, 600)
+    root.geometry("640x730")
+    root.minsize(560, 650)
     try:
         ico = HERE / ICON_NAME
         if ico.is_file():
@@ -464,6 +495,18 @@ def main_gui(tool: Path | None) -> int:
     head.pack(fill="x", padx=16, pady=(14, 2))
     sub = tk.Label(root, text="من نص لفيديو رأسي بضغطة واحدة", font=font_ui, fg="#555", anchor="e")
     sub.pack(fill="x", padx=16)
+
+    wm_row = tk.Frame(root)
+    wm_row.pack(fill="x", padx=16, pady=(10, 0))
+    wm_label = tk.Label(wm_row, text="الاسم على الفيديو", font=font_ui, anchor="e")
+    wm_label.pack(side="right", padx=(0, 8))
+    watermark_var = tk.StringVar(value=load_config().get("watermark", DEFAULT_WATERMARK))
+    wm_entry = tk.Entry(wm_row, font=font_ui, justify="right", relief="solid", bd=1,
+                        textvariable=watermark_var)
+    wm_entry.pack(side="right", fill="x", expand=True, ipady=4)
+    wm_hint = tk.Label(root, text="امسحها لو عايز الفيديو يطلع من غير أي اسم.",
+                       font=("Segoe UI", 9), fg="#777", anchor="e")
+    wm_hint.pack(fill="x", padx=16)
 
     hint = tk.Label(root, text="اكتب في أول سطر العنوان، وكل سطر بعده نقطة واحدة قصيرة.",
                     font=font_ui, anchor="e", justify="right", wraplength=590)
@@ -538,10 +581,11 @@ def main_gui(tool: Path | None) -> int:
             run_btn.pack(side="right", fill="x", expand=True)
             progress.stop()
 
-    def worker(idea: str, tool_dir: Path) -> None:
+    def worker(idea: str, tool_dir: Path, watermark: str) -> None:
         try:
             reel = run_pipeline(tool_dir, idea,
-                                lambda k, t: events.put((k, t)), state["cancel"])
+                                lambda k, t: events.put((k, t)), state["cancel"],
+                                watermark=watermark)
             events.put(("ok", reel))
         except Cancelled:
             events.put(("cancelled", ""))
@@ -593,6 +637,8 @@ def main_gui(tool: Path | None) -> int:
             if tool_dir is None:
                 return
         idea = text.get("1.0", "end").strip()
+        watermark = watermark_var.get().strip()
+        save_config(tool_dir=str(tool_dir), watermark=watermark)
         lines = [l.strip() for l in idea.splitlines() if l.strip()]
         if not lines:
             set_status("اكتب العنوان والنقط الأول، وبعدها اضغط الزرار.", "#b3261e")
@@ -611,7 +657,7 @@ def main_gui(tool: Path | None) -> int:
         state["cancel"].clear()
         set_busy(True)
         set_status("بدأت…")
-        threading.Thread(target=worker, args=(idea, tool_dir), daemon=True).start()
+        threading.Thread(target=worker, args=(idea, tool_dir, watermark), daemon=True).start()
 
     def cancel() -> None:
         state["cancel"].set()
@@ -643,11 +689,7 @@ def main_gui(tool: Path | None) -> int:
             set_status("المجلد ده مش مجلد الأداة (لازم يكون فيه renderer و commands).", "#b3261e")
             return
         state["tool"] = p
-        try:
-            CONFIG_PATH.write_text(json.dumps({"tool_dir": str(p)}, ensure_ascii=False, indent=2) + "\n",
-                                   encoding="utf-8")
-        except OSError:
-            pass
+        save_config(tool_dir=str(p))
         set_status("تمام، لقيت الأداة.", "#0f7b3f")
 
     run_btn.configure(command=start)

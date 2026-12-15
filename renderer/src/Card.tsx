@@ -31,25 +31,36 @@ export type CardScene = {
   panel?: string[] | null;
 };
 
-const Watermark: React.FC = () => (
-  <div style={{position: 'absolute', top: BRAND.layout.watermarkTop, left: 0, right: 0, display: 'flex', justifyContent: 'center'}}>
-    <div
-      style={{
-        border: '2px solid rgba(170,235,255,0.6)',
-        background: 'rgba(8,18,36,0.62)',
-        borderRadius: 999,
-        padding: '10px 30px',
-        color: BRAND.colors.headline,
-        fontFamily: BRAND.fonts.kicker,
-        fontSize: BRAND.sizes.watermark,
-        letterSpacing: 1,
-        textShadow: `0 0 18px ${BRAND.colors.neonCyan}80`,
-      }}
-    >
-      {BRAND.watermark}
+/**
+ * الواترمارك بياخد النص من cards.json (meta.watermark.text).
+ * لو النص فاضي، الطبقة كلها ما بتترسمش — مش نص فاضي ومش مربع فاضي.
+ */
+const Watermark: React.FC<{text?: string}> = ({text}) => {
+  const label = (text ?? BRAND.watermark).trim();
+  if (!label) {
+    return null;
+  }
+  return (
+    <div style={{position: 'absolute', top: BRAND.layout.watermarkTop, left: 0, right: 0, display: 'flex', justifyContent: 'center'}}>
+      <div
+        style={{
+          border: '2px solid rgba(170,235,255,0.6)',
+          background: 'rgba(8,18,36,0.62)',
+          borderRadius: 999,
+          padding: '10px 30px',
+          color: BRAND.colors.headline,
+          fontFamily: BRAND.fonts.kicker,
+          fontSize: BRAND.sizes.watermark,
+          letterSpacing: 1,
+          direction: 'rtl',
+          textShadow: `0 0 18px ${BRAND.colors.neonCyan}80`,
+        }}
+      >
+        {label}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const Kicker: React.FC<{text: string}> = ({text}) => {
   const f = useCurrentFrame();
@@ -176,7 +187,7 @@ const Terminal: React.FC<{lines: string[]}> = ({lines}) => {
   );
 };
 
-export const CardSceneView: React.FC<{scene: CardScene}> = ({scene}) => {
+export const CardSceneView: React.FC<{scene: CardScene; watermark?: string}> = ({scene, watermark}) => {
   const f = useCurrentFrame();
   const {durationInFrames, fps} = useVideoConfig();
 
@@ -203,7 +214,7 @@ export const CardSceneView: React.FC<{scene: CardScene}> = ({scene}) => {
       </AbsoluteFill> : <AbsoluteFill style={{background: 'radial-gradient(ellipse at 35% 40%, #3A2468, #0B1B3A 70%)'}} />}
       <AbsoluteFill style={{background: BRAND.overlays.vertical}} />
       <AbsoluteFill style={{background: BRAND.overlays.vignette}} />
-      <Watermark />
+      <Watermark text={watermark} />
       <Kicker text={scene.kicker} />
       <Headline text={scene.headline} size={size} />
       {scene.panel ? <Terminal lines={scene.panel} /> : null}

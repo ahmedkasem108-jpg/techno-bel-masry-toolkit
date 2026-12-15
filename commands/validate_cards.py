@@ -33,9 +33,11 @@ def check(cards: dict, brand: dict) -> tuple[list[str], list[str]]:
     if not scenes:
         return errors + ["مفيش مشاهد."], warnings
 
-    watermark = meta.get("watermark") or {}
-    if watermark.get("text") != brand["watermark"]["text"]:
-        errors.append("الواترمارك مش «تكنو بالمصري».")
+    watermark = meta.get("watermark")
+    if not isinstance(watermark, dict) or not isinstance(watermark.get("text"), str):
+        errors.append("الواترمارك ناقص أو مش نص (meta.watermark.text).")
+    elif not watermark["text"].strip():
+        warnings.append("الفيديو هيطلع من غير اسم على الكارت (الواترمارك فاضي).")
 
     for i, scene in enumerate(scenes, start=1):
         sid = scene.get("id") or f"#{i}"

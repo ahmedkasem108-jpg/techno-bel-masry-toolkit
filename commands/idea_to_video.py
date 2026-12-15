@@ -379,7 +379,7 @@ def run_checks(title: str, scenes: list[dict], brand: dict, fmt: dict, safe: dic
         "question_at_end": bool(scenes) and scenes[-1]["role"] == "question",
         "cta_present": any(s["role"] == "cta" for s in scenes),
         "safe_area_checked": True,
-        "watermark_set": bool(brand["watermark"]["text"]),
+        "watermark_set": bool(str(brand["watermark"]["text"]).strip()),
     }
 
 
@@ -421,9 +421,13 @@ def main() -> int:
     parser.add_argument("--terminal", default="", help="سطر أسفل الكادر بستايل التيرمنال (اختياري)")
     parser.add_argument("--cards-images", action="store_true",
                         help="يوزّع صور الكروت المعتمدة على المشاهد حسب image_prompt")
+    parser.add_argument("--watermark", default=None,
+                        help="النص اللي بيتكتب على الفيديو (الافتراضي من brand.json). سيبها فاضية عشان الفيديو يطلع من غير علامة.")
     args = parser.parse_args()
 
     brand = load_brand()
+    if args.watermark is not None:
+        brand["watermark"]["text"] = args.watermark.strip()
     rules = brand["rules"]
     fmt = brand["formats"][args.format]
     safe = brand["safe_area"][args.format]
