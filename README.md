@@ -50,3 +50,4 @@ Use Python 3.10+ and Node.js 22/npm. Run `npm ci` in `renderer`, then `python3 c
 For audio, install NumPy from `requirements-audio.txt` and FFmpeg with `loudnorm` and `libmp3lame`. Follow the second block using local 24 kHz mono 16-bit PCM WAVs, one per scene in playback order. To use Achird TTS, set your own `GEMINI_API_KEY` and omit `--wavs`; Gemini needs a working account and available quota. Caption cues within a scene are estimates, not word-level alignment.
 
 The toolkit code is MIT-licensed. The bundled fonts have separate OFL notices under `renderer/public/fonts`. See [Remotion's license](https://www.remotion.dev/license) for the renderer dependency.
+على Windows، شغّل `install-techno-maker.bat` بعد تجهيز المتطلبات عشان تضيف أيقونة تشغيل «تكنو ميكر» على الديسكتوب.
