@@ -9,10 +9,10 @@
     "still": "remotion still src/index.ts Reel out/still.png"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.409",
-    "@remotion/fonts": "4.0.409",
+    "@remotion/cli": "4.0.550",
+    "@remotion/fonts": "4.0.550",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "remotion": "4.0.409"
+    "remotion": "4.0.550"
   }
 }
