@@ -108,6 +108,117 @@ def trim_silence(data: np.ndarray, thresh: float = 0.01, pad: int = 1200) -> np.
     return data[start:end]
 
 
+def media_duration(path: Path) -> float:
+    """مدة أي ملف صوت/فيديو بالثواني عن طريق ffprobe."""
+    probe = os.environ.get("FFPROBE", "ffprobe")
+    out = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration",
+                          "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    try:
+        return float(out.stdout.strip().splitlines()[0])
+    except (ValueError, IndexError):
+        sys.exit(f"مش قادر أعرف مدة الملف: {path}")
+
+
+def ensure_wav24(src: Path, dest: Path) -> Path:
+    """يحوّل أي تسجيل لـ24kHz mono 16-bit (زي ما الميكس بيطلب)، ويسيبه لو أصلاً كده."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with wave.open(str(src), "rb") as fh:
+            already = (fh.getframerate(), fh.getnchannels(), fh.getsampwidth()) == (SR, 1, 2)
+        if already:
+            return src
+    except (wave.Error, OSError, EOFError):
+        pass
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-i", str(src), "-ac", "1",
+                    "-ar", str(SR), "-c:a", "pcm_s16le", str(dest)], check=True)
+    return dest
+
+
+def detect_silences(path: Path, noise_db: int = -32, min_s: float = 0.25) -> list[tuple[float, float, float]]:
+    """السكتات في ملف صوت: (بداية، نهاية، طول)."""
+    proc = subprocess.run(
+        [FFMPEG, "-hide_banner", "-i", str(path), "-af",
+         f"silencedetect=noise={noise_db}dB:d={min_s}", "-f", "null", "-"],
+        capture_output=True, text=True)
+    out: list[tuple[float, float, float]] = []
+    start = None
+    for line in (proc.stderr or "").splitlines():
+        found = re.search(r"silence_start: (-?[0-9.]+)", line)
+        if found:
+            start = max(0.0, float(found.group(1)))
+        found_end = re.search(r"silence_end: ([0-9.]+)", line)
+        if found_end and start is not None:
+            end = float(found_end.group(1))
+            out.append((start, end, end - start))
+            start = None
+    return out
+
+
+def cut_at_silences(src: Path, count: int, out_dir: Path) -> Path:
+    """يقطع ملف صوت واحد لعدد الكروت عند أطول السكتات، ويرجّع مجلد فيه s01.wav ..."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    total = media_duration(src)
+    silences = detect_silences(src)
+    if len(silences) >= count - 1:
+        picked = sorted(silences, key=lambda item: item[2], reverse=True)[: count - 1]
+        boundaries = [0.0] + sorted((start + end) / 2 for start, end, _ in picked) + [total]
+    else:
+        print(f"! لقيت {len(silences)} سكتة بس والكروت {count}. هقسم الملف بالتساوي.")
+        boundaries = [round(total * i / count, 3) for i in range(count)] + [total]
+    for i in range(count):
+        start, end = boundaries[i], boundaries[i + 1]
+        dest = out_dir / f"s{i + 1:02d}.wav"
+        subprocess.run(
+            [FFMPEG, "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{max(0.05, end - start):.3f}",
+             "-i", str(src), "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", str(dest)],
+            check=True)
+    return out_dir
+
+
+def speech_envelope(data: np.ndarray, sr: int, hop_ms: int = 10) -> tuple[np.ndarray, float, float]:
+    """طاقة الصوت كل ١٠ مللي + الحد اللي نعتبره كلام + طول الخطوة بالثواني."""
+    hop = max(1, int(sr * hop_ms / 1000))
+    n = len(data) // hop
+    if n <= 0:
+        return np.zeros(1, dtype=np.float32), 0.0, hop_ms / 1000.0
+    frames = np.asarray(data[: n * hop], dtype=np.float32).reshape(n, hop)
+    env = np.sqrt(np.mean(frames ** 2, axis=1))
+    peak = float(env.max())
+    return env, max(0.012, peak * 0.12), hop_ms / 1000.0
+
+
+def snap_cues(caps: list[dict], data: np.ndarray, sr: int, dur: float,
+              back_s: float = 0.03, ahead_s: float = 0.45) -> list[tuple[float, float]]:
+    """يخلّي كل كابشن يبدأ مع أول كلام حقيقي، مش في نص سكتة.
+
+    التقسيم بالتساوي بيخلي الكابشن يظهر قبل الجملة لما يكون فيه وقفة في النص،
+    وأحمد بيسمع الفرق ده. هنا بنقيس طاقة الصوت وبنحرّك بداية كل كابشن لأول
+    لحظة كلام بعد مكانه الأصلي (بسماحية ٣٠ مللي قبل و٤٥٠ مللي بعد).
+    """
+    if not caps:
+        return []
+    env, thresh, step = speech_envelope(data, sr)
+    count = len(caps)
+    starts: list[float] = []
+    for i in range(count):
+        nominal = dur * i / count
+        idx0 = int(max(0.0, nominal - back_s) / step)
+        idx1 = max(idx0 + 1, int(min(dur, nominal + ahead_s) / step))
+        found = None
+        for k in range(idx0, min(len(env), idx1)):
+            if env[k] >= thresh:
+                found = k * step
+                break
+        starts.append(round(found if found is not None else nominal, 3))
+    out: list[tuple[float, float]] = []
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < len(starts) else round(dur, 3)
+        if end <= start:
+            end = round(min(dur, start + 0.2), 3)
+        out.append((start, end))
+    return out
+
+
 # ------------------------------------------------------------------ music + sfx
 
 def music_bed(seconds: float, seed: int = 7) -> np.ndarray:
@@ -175,6 +286,12 @@ def main() -> int:
     parser.add_argument("--voice", default=os.environ.get("TTS_VOICE", "Achird"))
     parser.add_argument("--model", default=os.environ.get("TTS_MODEL", "gemini-2.5-flash-preview-tts"))
     parser.add_argument("--wavs", default=None, help="مجلد WAVs جاهزة (اسمها s01.wav, s02.wav ...)")
+    parser.add_argument("--wavs-file", default=None,
+                        help="ملف صوت واحد بيتقطع على أطول السكتات بعدد الكروت")
+    parser.add_argument("--tts", action="store_true",
+                        help="توليد الصوت من النص بـGemini (محتاج GEMINI_API_KEY في البيئة)")
+    parser.add_argument("--public-audio", default=None,
+                        help="مجلد renderer/public/audio اللي الفيديو بيقرا منه الميكس")
     parser.add_argument("--limit", type=int, default=None, help="أول كام مشهد بس")
     parser.add_argument("--music", type=float, default=0.21, help="مستوى الموسيقى (0 يقفلها)")
     parser.add_argument("--sfx", type=float, default=0.62, help="مستوى المؤثرات")
@@ -191,8 +308,15 @@ def main() -> int:
 
     api_key = os.environ.get("GEMINI_API_KEY")
     wavs_dir = Path(args.wavs) if args.wavs else None
-    if not wavs_dir and not api_key:
-        sys.exit("محتاج GEMINI_API_KEY أو --wavs")
+    single_file = Path(args.wavs_file) if args.wavs_file else None
+    use_tts = bool(args.tts) or (not wavs_dir and not single_file)
+    if single_file and not single_file.is_file():
+        sys.exit(f"ملف الصوت مش موجود: {single_file}")
+    if use_tts and not api_key:
+        sys.exit("محتاج GEMINI_API_KEY للتوليد التلقائي، أو استخدم --wavs / --wavs-file.")
+    if single_file:
+        wavs_dir = cut_at_silences(single_file, len(scenes), out_dir / "cuts")
+        print(f"الصوت: اتقطع من ملف واحد لـ{len(scenes)} جزء عند السكتات")
 
     timeline, cursor = [], 0.0
     for scene in scenes:
@@ -204,13 +328,14 @@ def main() -> int:
             src = wavs_dir / f"{sid}.wav"
             if not src.exists():
                 sys.exit(f"مفيش WAV للمشهد {sid}: {src}")
+            src = ensure_wav24(src, out_dir / "norm" / f"{sid}.wav")
             data = read_wav(src)
         else:
             pcm_to_wav(tts(scene.get("narration") or " ".join(c["text"] for c in scene.get("captions", [])),
                            args.voice, args.model, api_key), path)
             data = read_wav(path)
-        if not wavs_dir:
-            data = trim_silence(data)
+        # تقصيص السكتة اللي في أول ونهاية كل ملف، عشان الكلام يبدأ مع الكارت
+        data = trim_silence(data)
         (nar_dir / f"{sid}.wav").parent.mkdir(parents=True, exist_ok=True)
         with wave.open(str(path), "wb") as fh:
             fh.setnchannels(1)
@@ -222,8 +347,8 @@ def main() -> int:
         scene["frames"] = max(1, int(np.ceil((dur + args.gap) * fps)))
         scene["duration"] = scene["frames"] / fps
         caps = scene.get("captions", [])
-        for i, cue in enumerate(caps):
-            cue.update(start=round(i * dur / len(caps), 3), end=round((i + 1) * dur / len(caps), 3))
+        for cue, (cue_start, cue_end) in zip(caps, snap_cues(caps, data, SR, dur)):
+            cue.update(start=cue_start, end=cue_end)
         timeline.append({"id": sid, "start": cursor, "duration": dur})
         cursor += scene["duration"]
 
@@ -240,10 +365,9 @@ def main() -> int:
         place(track, data, mark["start"], 1.0)
         place(track, whoosh_clip, max(0.0, mark["start"] - 0.12), args.sfx)
         caps = scene.get("captions") or []
-        if caps:
-            step = mark["duration"] / len(caps)
-            for j in range(1, len(caps)):
-                place(track, click_clip, mark["start"] + j * step, args.sfx * 0.35)
+        # الكليك بيتحط على بداية كل جملة حقيقية، مش على حدود مقسومة بالتساوي
+        for cue in caps[1:]:
+            place(track, click_clip, mark["start"] + float(cue.get("start", 0.0)), args.sfx * 0.35)
 
     peak = float(np.max(np.abs(track))) or 1.0
     if peak > 0.98:
@@ -307,10 +431,17 @@ def main() -> int:
     cards["scenes"] = cards["scenes"][: len(scenes)] if args.limit else cards["scenes"]
     cards["totalFrames"] = sum(s.get("frames", 0) for s in cards["scenes"])
     cards["total_duration_s"] = round(total, 2)
+    if args.public_audio:
+        public_dir = Path(args.public_audio)
+        public_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(mix_wav, public_dir / mix_wav.name)
+        print(f"الميكس اتحط في: {public_dir / mix_wav.name}")
+
     cards["audio"] = {
         "mix": str(mix_wav.name),
         "duration_s": round(total, 2),
-        "voice": args.voice if not wavs_dir else "custom-wavs",
+        "mode": "tts" if use_tts else ("wavs-file" if single_file else "wavs"),
+        "voice": args.voice if use_tts else ("custom-wavs" if wavs_dir else "custom"),
         "music_gain": args.music,
         "sfx_gain": args.sfx,
         "timeline": timeline,

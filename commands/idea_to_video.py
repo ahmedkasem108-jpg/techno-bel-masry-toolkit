@@ -17,6 +17,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -155,6 +157,119 @@ def pick_image(scene: dict, manifest: dict, used: set) -> str:
         pool = [n for n in manifest["images"] if n not in used]
         best = pool[0] if pool else ""
     return best
+
+
+
+# ---------------------------------------------------------------- v2: خلفيات وسكرين وتسميات
+
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+
+
+def media_size(path: Path) -> tuple[int, int]:
+    """مقاس الصورة أو الفيديو بالبكسل من غير أي مكتبة خارجية (PNG/JPEG/GIF/WEBP، وffprobe للفيديو)."""
+    try:
+        head = path.read_bytes()[:262144]
+    except OSError:
+        return (16, 9)
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) >= 24:
+        w = int.from_bytes(head[16:20], "big")
+        h = int.from_bytes(head[20:24], "big")
+        if w and h:
+            return (w, h)
+    if head[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(head):
+            if head[i] != 0xFF:
+                i += 1
+                continue
+            marker = head[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h = int.from_bytes(head[i + 5:i + 7], "big")
+                w = int.from_bytes(head[i + 7:i + 9], "big")
+                if w and h:
+                    return (w, h)
+                break
+            seglen = int.from_bytes(head[i + 2:i + 4], "big")
+            if seglen < 2:
+                break
+            i += 2 + seglen
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        w = int.from_bytes(head[6:8], "little")
+        h = int.from_bytes(head[8:10], "little")
+        if w and h:
+            return (w, h)
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP" and head[12:16] == b"VP8X" and len(head) >= 30:
+        w = 1 + int.from_bytes(head[24:27], "little")
+        h = 1 + int.from_bytes(head[27:30], "little")
+        if w and h:
+            return (w, h)
+    ffprobe = shutil.which(os.environ.get("FFPROBE", "ffprobe"))
+    if ffprobe:
+        try:
+            out = subprocess.run(
+                [ffprobe, "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", "stream=width,height", "-of", "csv=p=0", str(path)],
+                capture_output=True, text=True, timeout=30)
+            parts = (out.stdout or "").strip().split(",")
+            if len(parts) >= 2 and parts[0].strip().isdigit() and parts[1].strip().isdigit():
+                return (int(parts[0]), int(parts[1]))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return (16, 9)
+
+
+def copy_asset(path_str: str, subdir: str) -> str:
+    """ينسخ صورة/فيديو المستخدم جوه renderer/public/<subdir> ويرجّع المسار النسبي لـpublic."""
+    src = Path(path_str).expanduser()
+    if not src.is_file():
+        sys.exit(f"الملف مش موجود: {src}")
+    dest_dir = ROOT / "renderer" / "public" / subdir
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha1(src.read_bytes()).hexdigest()[:10]
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", src.name) or "asset"
+    dest = dest_dir / f"{digest}_{safe_name}"
+    if not dest.is_file():
+        shutil.copy2(src, dest)
+    return f"{subdir}/{dest.name}"
+
+
+LABEL_ROLES = {"hook": "المقدمة", "cta": "قبل ما تمشي", "question": "سؤالي لك"}
+
+
+def derive_label(role: str, narration: str, headline: str = "") -> str:
+    """تسمية قصيرة تقول الكارت تبع إيه: من دور المشهد أو من أول كلمات النقطة.
+
+    لو النقطة قصيرة والتسمية هتبقى نفس العنوان بالظبط، بنكتب «نقطة» عشان
+    البادج يفضل بيقول حاجة جديدة مش يكرر العنوان اللي تحته.
+    """
+    if role in LABEL_ROLES:
+        return LABEL_ROLES[role]
+    words = [w for w in re.split(r"\s+", (narration or "").strip()) if w]
+    label = " ".join(words[:3])
+    if len(label) > 22:
+        label = label[:22].rsplit(" ", 1)[0]
+    head = (headline or "").strip()
+    if label and head.startswith(label) and len(head) - len(label) < 6:
+        return "نقطة"
+    return label or "نقطة"
+
+
+def parse_scene_list(value: str, count: int) -> set[int]:
+    """all أو أرقام كروت زي 2,3 (من ١)."""
+    value = (value or "all").strip().lower()
+    if value in ("all", "*", ""):
+        return set(range(1, count + 1))
+    picked: set[int] = set()
+    for part in re.split(r"[,\s]+", value):
+        if not part:
+            continue
+        try:
+            n = int(part)
+        except ValueError:
+            sys.exit(f"--screen-in مش مفهوم: {part} (اكتب all أو أرقام زي 2,3)")
+        if 1 <= n <= count:
+            picked.add(n)
+    return picked
 
 
 def pick(options: list[str], seed_text: str, seed: int) -> str:
@@ -328,9 +443,11 @@ def kit_captions(narration: str, duration: float, max_words: int = 4, max_chars:
 def to_kit_scene(scene: dict, fps: int) -> dict:
     duration = scene["duration_s"]
     image = scene["card"].get("image") or ""
+    # المسارات المخصصة بتيجي جاهزة بالنسبة لـpublic (مثال: images/custom/x.png)
+    image_path = image if image.startswith("images/") else (f"images/{image}" if image else "")
     return {
         "id": scene["id"],
-        "image": f"images/{image}" if image else "",
+        "image": image_path,
         "kicker": scene["card"].get("kicker", ""),
         "headline": scene["card"]["headline"],
         "fontSize": kit_font_size(scene["card"]["headline"]),
@@ -423,6 +540,34 @@ def main() -> int:
                         help="يوزّع صور الكروت المعتمدة على المشاهد حسب image_prompt")
     parser.add_argument("--watermark", default=None,
                         help="النص اللي بيتكتب على الفيديو (الافتراضي من brand.json). سيبها فاضية عشان الفيديو يطلع من غير علامة.")
+    # ---- نسخة ٢ (كلها اختيارية، ومن غيرها الخرج زي النسخة الأولى بالحرف)
+    parser.add_argument("--bg", action="append", default=[],
+                        help="صورة من عندك تبقى خلفية الكارت. كررها لأكتر من صورة.")
+    parser.add_argument("--bg-mode", choices=["per-scene", "single"], default="per-scene",
+                        help="صورة لكل كارت (افتراضي) أو صورة واحدة لكل الفيديو")
+    parser.add_argument("--bg-blur", type=int, default=0,
+                        help="تغبيش خلفية الصور بالبكسل (0 = من غير تغبيش)")
+    parser.add_argument("--screen", default=None,
+                        help="سكرين شوت أو تسجيل شاشة يتحط في مساحة مخصصة جوه الكارت")
+    parser.add_argument("--screen-in", default="all",
+                        help="الكروت اللي يظهر فيها السكرين: all أو أرقام زي 2,3")
+    parser.add_argument("--screen-frame", choices=["auto", "desktop", "phone"], default="auto",
+                        help="إطار مساحة السكرين (auto بيختار من مقاس الصورة)")
+    parser.add_argument("--fixed-title", action="store_true",
+                        help="العنوان في مكان ثابت من غير حركة")
+    parser.add_argument("--labels", choices=["auto", "off"], default="off",
+                        help="تسمية لكل كارت + رقمه، عشان كل سطر يبان تابع لإيه")
+    parser.add_argument("--label", action="append", default=[],
+                        help="تسمية يدوية لكارت: 2=نص")
+    # ---- العلامة المائية: تشغيل/إيقاف، مكان، حجم، ولوجو صورة
+    parser.add_argument("--watermark-off", action="store_true",
+                        help="مفيش علامة مائية خالص (مستقل عن نص الاسم)")
+    parser.add_argument("--watermark-pos", choices=["top", "middle", "bottom"], default=None,
+                        help="مكان العلامة المائية")
+    parser.add_argument("--watermark-size", choices=["small", "medium", "large"], default=None,
+                        help="حجم العلامة المائية")
+    parser.add_argument("--watermark-image", default=None,
+                        help="لوجو PNG شفاف يتحط بدل النص")
     args = parser.parse_args()
 
     brand = load_brand()
@@ -461,6 +606,52 @@ def main() -> int:
         for scene in scenes:
             scene["card"]["panel"] = [args.terminal]
 
+    # ---- نسخة ٢: لوجو العلامة المائية
+    wm_logo = copy_asset(args.watermark_image, "images/custom") if args.watermark_image else ""
+
+    # ---- نسخة ٢: خلفيات من عند المستخدم
+    bg_assets: list[str] = []
+    if args.bg:
+        if args.bg_mode == "single" and len(args.bg) > 1:
+            print("! --bg-mode single: هستخدم أول صورة بس.")
+        bg_assets = [copy_asset(path, "images/custom") for path in args.bg]
+        for i, scene in enumerate(scenes):
+            scene["card"]["image"] = bg_assets[0] if args.bg_mode == "single" else bg_assets[i % len(bg_assets)]
+
+    # ---- نسخة ٢: مساحة السكرين
+    screen_info: dict = {}
+    screen_scenes: set[int] = set()
+    if args.screen:
+        screen_src = Path(args.screen).expanduser()
+        if not screen_src.is_file():
+            sys.exit(f"ملف السكرين مش موجود: {screen_src}")
+        is_video = screen_src.suffix.lower() in VIDEO_EXT
+        screen_rel = copy_asset(str(screen_src), "video" if is_video else "images/custom")
+        screen_w, screen_h = media_size(screen_src)
+        screen_info = {"type": "video" if is_video else "image", "src": screen_rel,
+                       "w": screen_w, "h": screen_h, "frame": args.screen_frame}
+        screen_scenes = parse_scene_list(args.screen_in, len(scenes))
+        for i, scene in enumerate(scenes, start=1):
+            if i in screen_scenes and scene["card"].get("panel"):
+                print(f"! مشهد {i}: السكرين ولوحة التيرمنال في نفس المكان، هشيل التيرمنال من الكارت ده.")
+                scene["card"]["panel"] = None
+
+    # ---- نسخة ٢: تسمية ورقم لكل كارت
+    label_overrides: dict[int, str] = {}
+    if args.labels == "auto":
+        for item in args.label:
+            if "=" not in item:
+                sys.exit(f"--label لازم يكون بالشكل 2=نص: {item}")
+            key, value = item.split("=", 1)
+            try:
+                label_overrides[int(key)] = value.strip()
+            except ValueError:
+                sys.exit(f"--label مش فاهم رقم الكارت: {key}")
+        for i, scene in enumerate(scenes, start=1):
+            scene["card"]["kicker"] = label_overrides.get(i) or derive_label(scene["role"], scene["narration"], scene["card"].get("headline", ""))
+    elif args.label:
+        print("! --label بيتجاهل من غير --labels auto.")
+
     total = round(sum(s["duration_s"] for s in scenes), 2)
     checks = run_checks(title, scenes, brand, fmt, safe)
 
@@ -469,6 +660,19 @@ def main() -> int:
     write_script_md(out_dir / "script.md", title, scenes, fmt, total, writer)
 
     kit_scenes = [to_kit_scene(scene, fmt.get("fps", 30)) for scene in scenes]
+    if screen_info:
+        for i, kit_scene in enumerate(kit_scenes, start=1):
+            if i in screen_scenes:
+                kit_scene["screen"] = dict(screen_info)
+    if args.labels == "auto":
+        total_scenes = len(kit_scenes)
+        for i, kit_scene in enumerate(kit_scenes, start=1):
+            kit_scene["step"] = {"index": i, "total": total_scenes}
+    if args.fixed_title:
+        # في الوضع الثابت الرندر بيستخدم meta.title_style.size، فبنكتب نفس الرقم
+        # عشان cards.json ما يبقاش فيه حجم قديم مضلّل
+        for kit_scene in kit_scenes:
+            kit_scene["fontSize"] = 76
     cards = {
         "fps": fmt.get("fps", 30),
         "width": fmt["width"],
@@ -489,12 +693,46 @@ def main() -> int:
             "notes": "شكل الحزمة (techno-card-kit): الكارت من CardSceneView، والأداة مسؤولة عن الـTimeline والصوت.",
         },
     }
+    if args.watermark_off or args.watermark_pos or args.watermark_size or wm_logo:
+        wm = cards["meta"]["watermark"]
+        if args.watermark_off:
+            wm["enabled"] = False
+        if args.watermark_pos:
+            wm["position"] = args.watermark_pos
+        if args.watermark_size:
+            wm["size"] = args.watermark_size
+        if wm_logo:
+            wm["image"] = wm_logo
+    if args.fixed_title:
+        cards["meta"]["title_style"] = {"fixed": True, "size": 76, "top": 344}
+    if args.labels == "auto":
+        cards["meta"]["labels"] = {"captionTag": True, "mode": "auto"}
+    if bg_assets:
+        cards["meta"]["background"] = {"mode": args.bg_mode, "count": len(bg_assets),
+                                       "blur": args.bg_blur}
+    if screen_info:
+        cards["meta"]["screen"] = {**screen_info, "scenes": sorted(screen_scenes)}
+
     (out_dir / "cards.json").write_text(
         json.dumps(cards, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     print(f"العنوان: {title}")
     print(f"الكاتب: {writer} | المشاهد: {len(scenes)} | المدة: {total:.1f} ثانية")
     print(f"الخرج: {out_dir / 'script.md'} و {out_dir / 'cards.json'}")
+    if args.bg:
+        print(f"الخلفية: {len(bg_assets)} صورة ({args.bg_mode})" + (f" + تغبيش {args.bg_blur}px" if args.bg_blur else ""))
+    if screen_info:
+        print(f"السكرين: {screen_info['type']} {screen_info['w']}×{screen_info['h']} في كروت {sorted(screen_scenes)}")
+    if args.watermark_off:
+        print("العلامة المائية: مقفولة")
+    elif args.watermark_pos or args.watermark_size or wm_logo:
+        print("العلامة المائية: " + "، ".join(filter(None, [
+            args.watermark_pos or "فوق", args.watermark_size or "متوسط",
+            "لوجو صورة" if wm_logo else ""])))
+    if args.fixed_title:
+        print("العنوان: ثابت في مكانه")
+    if args.labels == "auto":
+        print(f"التسميات: {len(scenes)} تسمية + رقم لكل كارت")
     print("الفحوصات:")
     for name in ("hook_first_frame", "question_at_end", "cta_present", "safe_area_checked", "watermark_set"):
         mark = "\u2713" if checks[name] else "\u2717"

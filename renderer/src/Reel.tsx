@@ -33,7 +33,7 @@ export const Reel: React.FC<any> = (props) => {
       <Fonts />
       {timeline.map(({scene, from, frames}, i) => (
         <Sequence key={scene.id || i} from={from} durationInFrames={frames}>
-          <CardSceneView scene={scene} watermark={watermark} />
+          <CardSceneView scene={scene} watermark={watermark} meta={meta} />
         </Sequence>
       ))}
       {cards.audio?.mix ? <Audio src={staticFile(`audio/${cards.audio.mix}`)} /> : null}

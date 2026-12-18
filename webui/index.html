@@ -1,0 +1,540 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تكنو ميكر</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --canvas: radial-gradient(1200px 600px at 85% -10%, #16233c 0%, transparent 60%), linear-gradient(165deg, #0b1220 0%, #0c1424 50%, #0f1727 100%);
+    --fg: #e9eff8;
+    --header-bg: radial-gradient(140% 180% at 88% -60%, rgba(34, 211, 238, .12) 0%, rgba(34, 211, 238, 0) 55%), linear-gradient(180deg, #0a1428 0%, #0b1830 100%);
+    --header-fg: #f2f6fc;
+    --header-sub: #a8bcd6;
+    --header-border: rgba(255,255,255,.07);
+    --card-bg: #131c2e;
+    --card-border: rgba(255,255,255,.08);
+    --card-shadow: 0 1px 2px rgba(0,0,0,.45), 0 18px 40px -24px rgba(0,0,0,.9);
+    --title: #93a6bf;
+    --field-bg: #1a2740;
+    --field-border: rgba(255,255,255,.12);
+    --field-fg: #eef4fb;
+    --field-focus: #34d399;
+    --btn-bg: #1b2740;
+    --btn-border: rgba(255,255,255,.13);
+    --btn-fg: #e9eff8;
+    --btn-hover: #243354;
+    --primary-bg: #0b8449;
+    --primary-border: #0f9d58;
+    --primary-fg: #ffffff;
+    --primary-hover: #0a7440;
+    --track: rgba(255,255,255,.12);
+    --fill: #22c07a;
+    --status: #8fc7ff;
+    --status-err: #ff9d94;
+    --status-ok: #7ee2a8;
+    --log-bg: #0d1626;
+    --log-border: rgba(255,255,255,.08);
+    --log-fg: #a9b8cc;
+    --hint: #9db0c9;
+    --muted: #8fa2bb;
+    --link: #8fc7ff;
+    --chip-bg: rgba(34,211,238,.10);
+    --chip-border: rgba(34,211,238,.35);
+    --chip-fg: #a9e6f7;
+    --chip-busy-bg: rgba(245,158,11,.14);
+    --chip-busy-border: rgba(245,158,11,.45);
+    --chip-busy-fg: #ffd28a;
+    --chip-ok-bg: rgba(34,192,122,.14);
+    --chip-ok-border: rgba(34,192,122,.45);
+    --chip-ok-fg: #8ff0bb;
+    --chip-err-bg: rgba(255,95,87,.14);
+    --chip-err-border: rgba(255,95,87,.45);
+    --chip-err-fg: #ffb3ae;
+    --accent: #22c07a;
+    --radius: 12px;
+    --focus-ring: rgba(52,211,153,.35);
+    --ctrl-bg: #0f1a2c;
+    --ctrl-border: rgba(255,255,255,.30);
+    --primary-glow: rgba(0,0,0,.45);
+  }
+  @font-face {
+    font-family: 'CairoUI';
+    src: url('/fonts/Cairo.ttf') format('truetype');
+    font-weight: 400 700;
+    font-display: swap;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--canvas); background-attachment: fixed;
+    color: var(--fg);
+    font-family: 'CairoUI', 'Segoe UI', Tahoma, sans-serif;
+    font-size: 14px;
+  }
+  body { display: flex; flex-direction: column; }
+  header {
+    flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 18px; background: var(--header-bg); color: var(--header-fg);
+    border-bottom: 1px solid var(--header-border);
+  }
+  header .brand { font-size: 20px; font-weight: 700; letter-spacing: .3px; }
+  header .brand span {
+    display: block; font-size: 12px; font-weight: 400; color: var(--header-sub); margin-top: 2px;
+  }
+  .chip {
+    background: var(--chip-bg); border: 1px solid var(--chip-border); color: var(--chip-fg);
+    padding: 5px 14px; border-radius: 999px; font-size: 12.5px;
+  }
+  .chip.busy { background: var(--chip-busy-bg); border-color: var(--chip-busy-border); color: var(--chip-busy-fg); }
+  .chip.ok { background: var(--chip-ok-bg); border-color: var(--chip-ok-border); color: var(--chip-ok-fg); }
+  .chip.err { background: var(--chip-err-bg); border-color: var(--chip-err-border); color: var(--chip-err-fg); }
+
+  main {
+    flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) 420px;
+    gap: 12px; padding: 12px 12px 14px;
+    overflow-x: hidden;
+  }
+  .col { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 10px; }
+  aside { min-width: 0; }
+  .panel {
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius);
+    box-shadow: var(--card-shadow);
+    padding: 12px; display: flex; flex-direction: column; min-height: 0;
+  }
+  .panel h2 {
+    margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--title);
+    letter-spacing: .2px;
+  }
+  textarea {
+    flex: 1; min-height: 150px; resize: none; width: 100%;
+    border: 1px solid var(--field-border); border-radius: 8px; padding: 10px 12px;
+    font-family: inherit; font-size: 15px; line-height: 1.9; color: var(--field-fg);
+    background: var(--field-bg);
+  }
+  textarea:focus, input:focus, select:focus { outline: 2px solid var(--focus-ring); border-color: var(--field-focus); }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  button {
+    font-family: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--btn-border);
+    background: var(--btn-bg); color: var(--btn-fg); padding: 9px 14px; cursor: pointer;
+  }
+  button:hover { background: var(--btn-hover); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary {
+    flex: 1; background: var(--primary-bg); border-color: var(--primary-border); color: var(--primary-fg);
+    font-size: 16px; font-weight: 700; padding: 12px;
+    box-shadow: 0 6px 18px -10px var(--primary-glow);
+  }
+  button.primary:hover { background: var(--primary-hover); }
+  .progress { display: none; height: 8px; background: var(--track); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+  .progress.on { display: block; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--fill); transition: width .3s; }
+  .status { margin-top: 8px; font-size: 13.5px; color: var(--status); min-height: 20px; }
+  .status.err { color: var(--status-err); }
+  .status.ok { color: var(--status-ok); }
+  .log:empty { display: none; }
+  .log {
+    margin: 8px 0 0; height: 96px; overflow: auto; background: var(--log-bg); border: 1px solid var(--log-border);
+    border-radius: 8px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px;
+    color: var(--log-fg); direction: ltr; text-align: left; white-space: pre-wrap;
+  }
+
+  aside { overflow: auto; }
+  details.card {
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius);
+    box-shadow: var(--card-shadow);
+    margin-bottom: 8px; padding: 0 12px;
+  }
+  details.card > summary {
+    cursor: pointer; padding: 11px 0; font-weight: 700; font-size: 14px; color: var(--fg);
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::after { content: '\25be'; color: var(--hint); font-size: 12px; }
+  details.card:not([open]) > summary::after { content: '\25b8'; }
+  details.card > summary .hint { font-weight: 400; font-size: 12px; color: var(--hint); }
+  .body { padding-bottom: 12px; }
+  .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .line:last-child { margin-bottom: 0; }
+  label.cbx { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .radio { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; margin-left: 10px; }
+  .radio input, label.cbx input {
+    appearance: none; -webkit-appearance: none; margin: 0; cursor: pointer;
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 1.5px solid var(--ctrl-border); background: var(--ctrl-bg);
+    display: inline-grid; place-content: center;
+  }
+  label.cbx input { border-radius: 4px; }
+  .radio input:checked, label.cbx input:checked {
+    border-color: var(--accent); background: var(--accent);
+  }
+  .radio input:checked {
+    background-image: radial-gradient(circle, #fff 0 3px, rgba(255,255,255,0) 3.6px);
+    background-position: center; background-repeat: no-repeat;
+  }
+  label.cbx input:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l3 3 5.8-6' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-size: 13px 13px; background-position: center; background-repeat: no-repeat;
+  }
+  .radio input:focus-visible, label.cbx input:focus-visible {
+    outline: 2px solid var(--focus-ring); outline-offset: 1px;
+  }
+  .btn-s {
+    background: var(--btn-bg); border: 1px solid var(--btn-border); color: var(--btn-fg);
+    border-radius: 7px; padding: 6px 12px;
+    font-size: 12.5px; cursor: pointer;
+  }
+  .fname { font-size: 12px; color: var(--link); max-width: 200px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .fname.muted { color: var(--muted); }
+  input[type=text], input[type=password], select {
+    font-family: inherit; font-size: 13.5px; border: 1px solid var(--field-border); border-radius: 7px;
+    padding: 6px 9px; background: var(--field-bg); color: var(--field-fg);
+  }
+  input[type=text] { width: 90px; }
+  input[type=password] { width: 100%; }
+  .tip { font-size: 11.5px; color: var(--hint); line-height: 1.6; }
+  .hidden { display: none !important; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; overflow-y: auto; }
+    aside { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">تكنو ميكر<span>من نص لفيديو رأسي بضغطة واحدة</span></div>
+  <div class="chip" id="chip">جاهز</div>
+</header>
+
+<main>
+  <div class="col">
+    <div class="panel" style="flex:1">
+      <h2>النص — أول سطر العنوان، وكل سطر بعده نقطة واحدة</h2>
+      <textarea id="idea" spellcheck="false" placeholder="تكنو ميكر: من نص لفيديو في دقيقة&#10;الصق النص بتاعك&#10;اختار صور من جهازك&#10;حط سكرين شوت جوه الكارت"></textarea>
+      <div class="line" style="margin-top:8px">
+        <label class="cbx" style="font-size:13px">الاسم على الفيديو</label>
+        <input type="text" id="watermark" value="تكنو بالمصري" style="flex:1;width:auto;text-align:right">
+      </div>
+      <div class="actions">
+        <button class="primary" id="run">اعمل الفيديو</button>
+        <button id="cancel" class="hidden">إلغاء</button>
+        <button id="openReel" class="hidden">افتح الفيديو</button>
+        <button id="openFolder">افتح المجلد</button>
+        <button id="quit" title="يقفل الأداة">قفل</button>
+      </div>
+      <div class="progress" id="prog"><i id="bar"></i></div>
+      <div class="status" id="status">جاهز.</div>
+      <pre class="log" id="log"></pre>
+    </div>
+  </div>
+
+  <aside>
+    <details class="card" open>
+      <summary>العلامة المائية <span class="hint" id="wmHint">نص · فوق · متوسط</span></summary>
+      <div class="body">
+        <div class="line">
+          <label class="cbx"><input type="checkbox" id="wmOn" checked> علامة مائية</label>
+          <button class="btn-s" id="pickLogo">لوجو PNG…</button>
+          <span class="fname muted" id="logoName">باستخدام النص اللي فوق</span>
+          <button class="btn-s hidden" id="clearLogo">امسح اللوجو</button>
+        </div>
+        <div class="line">
+          <span>المكان:</span>
+          <label class="radio"><input type="radio" name="wmpos" value="top" checked> فوق</label>
+          <label class="radio"><input type="radio" name="wmpos" value="middle"> وسط</label>
+          <label class="radio"><input type="radio" name="wmpos" value="bottom"> تحت</label>
+        </div>
+        <div class="line">
+          <span>الحجم:</span>
+          <label class="radio"><input type="radio" name="wmsize" value="small"> صغير</label>
+          <label class="radio"><input type="radio" name="wmsize" value="medium" checked> متوسط</label>
+          <label class="radio"><input type="radio" name="wmsize" value="large"> كبير</label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>خلفية الفيديو <span class="hint" id="bgHint">من غير صور</span></summary>
+      <div class="body">
+        <div class="line">
+          <label class="cbx"><input type="checkbox" id="bgOn"> استخدم صور من عندي</label>
+          <button class="btn-s" id="pickBg">اختار صور…</button>
+          <span class="fname muted" id="bgName">مفيش صور مختارة</span>
+        </div>
+        <div class="line">
+          <label class="radio"><input type="radio" name="bgmode" value="per-scene" checked> صورة لكل كارت</label>
+          <label class="radio"><input type="radio" name="bgmode" value="single"> صورة واحدة للفيديو</label>
+        </div>
+        <div class="line">
+          <label class="cbx"><input type="checkbox" id="bgBlur" checked> غبّش الصورة شوية عشان النص يبان</label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>مساحة السكرين <span class="hint" id="scHint">مقفولة</span></summary>
+      <div class="body">
+        <div class="line">
+          <label class="cbx"><input type="checkbox" id="scOn"> حط سكرين شوت أو تسجيل شاشة</label>
+          <button class="btn-s" id="pickScreen">اختار ملف…</button>
+          <span class="fname muted" id="scName">مفيش ملف</span>
+        </div>
+        <div class="line">
+          <span>يظهر في:</span>
+          <input type="text" id="scIn" value="all" placeholder="all أو 2,3">
+          <span>الإطار:</span>
+          <select id="scFrame">
+            <option value="auto">تلقائي</option>
+            <option value="desktop">كمبيوتر</option>
+            <option value="phone">موبايل</option>
+          </select>
+        </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>الصوت <span class="hint" id="auHint">من غير صوت</span></summary>
+      <div class="body">
+        <div class="line">
+          <label class="radio"><input type="radio" name="aumode" value="none" checked> من غير صوت</label>
+          <label class="radio"><input type="radio" name="aumode" value="wavs"> ملفات من عندي</label>
+          <button class="btn-s" id="pickWavs">اختار ملفات…</button>
+          <span class="fname muted" id="wavsName">s01.wav, s02.wav …</span>
+        </div>
+        <div class="line">
+          <label class="radio"><input type="radio" name="aumode" value="file"> ملف واحد يتقطع لوحده</label>
+          <button class="btn-s" id="pickWavFile">اختار ملف…</button>
+          <span class="fname muted" id="wavFileName">مفيش ملف</span>
+        </div>
+        <div class="line">
+          <label class="radio"><input type="radio" name="aumode" value="tts"> توليد تلقائي (Gemini)</label>
+          <input type="password" id="geminiKey" placeholder="مفتاح Gemini — بيتحفظ على جهازك بس">
+        </div>
+        <div class="tip">مدة كل كارت بتتبع الصوت. لو مفيش صوت، الفيديو بيطلع صامت زي الأول.</div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>التسميات والعنوان <span class="hint" id="lbHint">مقفولة</span></summary>
+      <div class="body">
+        <div class="line">
+          <label class="cbx"><input type="checkbox" id="labelsOn"> تسمية ورقم لكل كارت</label>
+          <label class="cbx"><input type="checkbox" id="fixedTitle"> ثبّت العنوان في مكانه</label>
+        </div>
+        <div class="tip">التسمية بتتولد من أول كلمات كل سطر. عايز تسمية مختلفة؟ اكتب في السطر: التسمية | نص النقطة</div>
+      </div>
+    </details>
+  </aside>
+</main>
+
+<input type="file" id="fileLogo" accept="image/png" class="hidden">
+<input type="file" id="fileBg" accept="image/*" multiple class="hidden">
+<input type="file" id="fileScreen" accept="image/*,video/*" class="hidden">
+<input type="file" id="fileWavs" accept="audio/*" multiple class="hidden">
+<input type="file" id="fileWavFile" accept="audio/*" class="hidden">
+
+<script>
+const $ = (id) => document.getElementById(id);
+let logoFile = null, bgFiles = [], screenFile = null, wavFiles = [], wavFile = null;
+let since = 0, polling = null;
+
+const radios = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+const setRadios = (name, value) => {
+  document.querySelectorAll(`input[name="${name}"]`).forEach((el) => { el.checked = el.value === value; });
+};
+
+function chip(text, cls) {
+  const el = $('chip');
+  el.textContent = text;
+  el.className = 'chip' + (cls ? ' ' + cls : '');
+}
+
+function refreshHints() {
+  const pos = {top: 'فوق', middle: 'وسط', bottom: 'تحت'}[radios('wmpos')];
+  const size = {small: 'صغير', medium: 'متوسط', large: 'كبير'}[radios('wmsize')];
+  $('wmHint').textContent = $('wmOn').checked ? (logoFile ? `لوجو · ${pos} · ${size}` : `نص · ${pos} · ${size}`) : 'مقفولة';
+  $('bgHint').textContent = $('bgOn').checked && bgFiles.length ? `${bgFiles.length} صور` : 'من غير صور';
+  $('scHint').textContent = $('scOn').checked && screenFile ? screenFile.name : 'مقفولة';
+  const mode = radios('aumode');
+  $('auHint').textContent = mode === 'none' ? 'من غير صوت'
+    : mode === 'wavs' ? (wavFiles.length ? `${wavFiles.length} ملفات` : 'اختار ملفات')
+    : mode === 'file' ? (wavFile ? wavFile.name : 'اختار ملف') : 'Gemini';
+  $('lbHint').textContent = ($('labelsOn').checked ? 'تسمية ورقم' : '') + ($('fixedTitle').checked ? ' · عنوان ثابت' : '') || 'مقفولة';
+  $('logoName').textContent = logoFile ? logoFile.name : 'باستخدام النص اللي فوق';
+  $('logoName').classList.toggle('muted', !logoFile);
+  $('clearLogo').classList.toggle('hidden', !logoFile);
+  $('bgName').textContent = bgFiles.length ? bgFiles.map((f) => f.name).join('، ') : 'مفيش صور مختارة';
+  $('bgName').classList.toggle('muted', !bgFiles.length);
+  $('scName').textContent = screenFile ? screenFile.name : 'مفيش ملف';
+  $('scName').classList.toggle('muted', !screenFile);
+  $('wavsName').textContent = wavFiles.length ? `${wavFiles.length} ملفات صوت` : 's01.wav, s02.wav …';
+  $('wavsName').classList.toggle('muted', !wavFiles.length);
+  $('wavFileName').textContent = wavFile ? wavFile.name : 'مفيش ملف';
+  $('wavFileName').classList.toggle('muted', !wavFile);
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    const cfg = await r.json();
+    if (cfg.text) $('idea').value = cfg.text;
+    if (cfg.watermark) $('watermark').value = cfg.watermark;
+    if (cfg.wm_on === false) $('wmOn').checked = false;
+    if (cfg.wm_pos) setRadios('wmpos', cfg.wm_pos);
+    if (cfg.wm_size) setRadios('wmsize', cfg.wm_size);
+    if (cfg.bg_mode) setRadios('bgmode', cfg.bg_mode);
+    if (cfg.bg_blur === false) $('bgBlur').checked = false;
+    if (cfg.screen_in) $('scIn').value = cfg.screen_in;
+    if (cfg.screen_frame) $('scFrame').value = cfg.screen_frame;
+    if (cfg.audio_mode) setRadios('aumode', cfg.audio_mode);
+    if (cfg.gemini_key) $('geminiKey').value = cfg.gemini_key;
+    if (cfg.labels) $('labelsOn').checked = true;
+    if (cfg.fixed_title) $('fixedTitle').checked = true;
+  } catch (e) { /* أول تشغيل */ }
+  refreshHints();
+}
+
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}) });
+  return r.json();
+}
+
+async function startRun() {
+  const idea = $('idea').value.trim();
+  if (!idea) { setStatus('اكتب العنوان والنقط الأول.', 'err'); return; }
+  const payload = {
+    text: idea,
+    watermark: $('watermark').value.trim(),
+    wm_on: $('wmOn').checked,
+    wm_pos: radios('wmpos'),
+    wm_size: radios('wmsize'),
+    bg_mode: radios('bgmode'),
+    bg_on: $('bgOn').checked && bgFiles.length > 0,
+    bg_blur: $('bgBlur').checked,
+    screen_on: $('scOn').checked && !!screenFile,
+    screen_in: $('scIn').value.trim() || 'all',
+    screen_frame: $('scFrame').value,
+    audio_mode: radios('aumode'),
+    gemini_key: $('geminiKey').value.trim(),
+    labels: $('labelsOn').checked,
+    fixed_title: $('fixedTitle').checked,
+  };
+  const fd = new FormData();
+  fd.append('payload', JSON.stringify(payload));
+  if (logoFile) fd.append('logo', logoFile);
+  if (payload.bg_on) bgFiles.forEach((f) => fd.append('bg', f));
+  if (payload.screen_on) fd.append('screen', screenFile);
+  if (payload.audio_mode === 'wavs') wavFiles.forEach((f) => fd.append('wavs', f));
+  if (payload.audio_mode === 'file' && wavFile) fd.append('wavfile', wavFile);
+
+  $('run').disabled = true;
+  $('cancel').classList.remove('hidden');
+  $('openReel').classList.add('hidden');
+  $('log').textContent = '';
+  since = 0;
+  chip('بيشتغل…', 'busy');
+  setStatus('بدأت…', '');
+  $('prog').classList.add('on');
+  $('bar').style.width = '12%';
+  try {
+    const r = await fetch('/api/run', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!data.ok) { setStatus(data.error || 'مش قادر أبدأ.', 'err'); resetRunButton(); return; }
+    poll();
+  } catch (e) {
+    setStatus('مش قادر أوصل للأداة.', 'err');
+    resetRunButton();
+  }
+}
+
+function resetRunButton() {
+  $('run').disabled = false;
+  $('cancel').classList.add('hidden');
+  chip('جاهز', '');
+  $('bar').style.width = '0';
+  $('prog').classList.remove('on');
+}
+
+function setStatus(text, cls) {
+  const el = $('status');
+  el.textContent = text || '';
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+async function poll() {
+  if (polling) clearTimeout(polling);
+  try {
+    const r = await fetch(`/api/state?since=${since}`);
+    const s = await r.json();
+    if (s.status) setStatus(s.status, s.error ? 'err' : (s.done && !s.error ? 'ok' : ''));
+    if (s.lines && s.lines.length) {
+      const box = $('log');
+      box.textContent += s.lines.join('\n') + '\n';
+      box.scrollTop = box.scrollHeight;
+      since += s.lines.length;
+    }
+    if (s.busy) {
+      const w = Math.min(92, 12 + (since * 1.5));
+      $('bar').style.width = w + '%';
+      chip('بيشتغل…', 'busy');
+      polling = setTimeout(poll, 700);
+      return;
+    }
+    $('bar').style.width = s.error ? '0' : '100%';
+    if (s.error) {
+      setStatus(s.error.split('\n')[0], 'err');
+      chip('فيه مشكلة', 'err');
+    } else if (s.done) {
+      setStatus('الفيديو جاهز ✓' + (s.silent ? '  (فيديو صامت)' : '  (بصوت متزامن)'), 'ok');
+      chip('خلص', 'ok');
+      $('openReel').classList.remove('hidden');
+    }
+    $('run').disabled = false;
+    $('cancel').classList.add('hidden');
+    $('prog').classList.remove('on');
+    $('bar').style.width = '0';
+  } catch (e) {
+    polling = setTimeout(poll, 1200);
+  }
+}
+
+// ---- اختيار الملفات
+$('pickLogo').onclick = () => $('fileLogo').click();
+$('fileLogo').onchange = (e) => { logoFile = e.target.files[0] || null; refreshHints(); };
+$('clearLogo').onclick = () => { logoFile = null; $('fileLogo').value = ''; refreshHints(); };
+$('pickBg').onclick = () => $('fileBg').click();
+$('fileBg').onchange = (e) => { bgFiles = Array.from(e.target.files); $('bgOn').checked = bgFiles.length > 0; refreshHints(); };
+$('pickScreen').onclick = () => $('fileScreen').click();
+$('fileScreen').onchange = (e) => { screenFile = e.target.files[0] || null; $('scOn').checked = !!screenFile; refreshHints(); };
+$('pickWavs').onclick = () => $('fileWavs').click();
+$('fileWavs').onchange = (e) => {
+  wavFiles = Array.from(e.target.files).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  setRadios('aumode', 'wavs'); refreshHints();
+};
+$('pickWavFile').onclick = () => $('fileWavFile').click();
+$('fileWavFile').onchange = (e) => { wavFile = e.target.files[0] || null; setRadios('aumode', 'file'); refreshHints(); };
+
+document.querySelectorAll('input[type=radio], input[type=checkbox]').forEach((el) => {
+  el.addEventListener('change', refreshHints);
+});
+
+$('run').onclick = startRun;
+$('cancel').onclick = async () => { await post('/api/cancel'); setStatus('بوقف…', ''); };
+$('openReel').onclick = () => post('/api/open', { target: 'reel' });
+$('openFolder').onclick = () => post('/api/open', { target: 'folder' });
+$('quit').onclick = async () => {
+  if (confirm('تقفل تكنو ميكر؟ هتحتاج تفتحها تاني من الأيقونة.')) {
+    await post('/api/quit');
+    document.body.innerHTML = '<div style="padding:40px;text-align:center;font-size:18px">اتقفلت. اقفل التاب ده.</div>';
+  }
+};
+
+loadConfig();
+</script>
+</body>
+</html>

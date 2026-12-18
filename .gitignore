@@ -12,3 +12,8 @@ examples/out/audio/narration/
 !/renderer/public/audio/.gitkeep
 
 /examples/out/
+
+/last_input.txt
+/server.json
+/uploads/
+/config.json
